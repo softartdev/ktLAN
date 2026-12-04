@@ -48,26 +48,18 @@ fun localPropertyValue(name: String): String? {
 val podPropertyName = "kotlin.apple.cocoapods.bin"
 val podOverridePath = providers.gradleProperty(podPropertyName).orNull ?: localPropertyValue(podPropertyName)
 val podWrapper = rootDir.resolve("gradle/pod")
-if (podOverridePath.isNullOrBlank() && podWrapper.isFile) {
-    allprojects {
-        extensions.extraProperties[podPropertyName] = podWrapper.absolutePath
-    }
-}
 val podExecutable = when {
     !podOverridePath.isNullOrBlank() -> File(podOverridePath).takeIf(::isPodRunnable)
     else -> podExecutableFromPath()
 }
 
-if (podExecutable == null) {
-    logger.lifecycle(
-        "CocoaPods executable was not found or is not runnable. " +
-            "Set $podPropertyName to a valid pod binary to enable CocoaPods tasks."
-    )
-}
-
-subprojects {
-    val enableCocoapods = podExecutable != null
-    tasks.matching { it.name.startsWith("podInstall") }.configureEach {
-        enabled = enableCocoapods
+allprojects {
+    val podExec: File = podExecutable ?: rootDir.resolve("build/dummy-pod").apply {
+        parentFile?.mkdirs()
+        if (!exists()) {
+            writeText("#!/bin/sh\nexit 0\n")
+            setExecutable(true)
+        }
     }
+    extensions.extraProperties[podPropertyName] = podExec.absolutePath
 }

@@ -14,7 +14,11 @@ plugins {
 kotlin {
     android {
         namespace = "com.softartdev.ktlan.ui"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
@@ -34,6 +38,7 @@ kotlin {
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser()
+        binaries.executable()
     }
 
     sourceSets.forEach {

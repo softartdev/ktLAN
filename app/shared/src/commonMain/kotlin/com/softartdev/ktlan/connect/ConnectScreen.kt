@@ -60,7 +60,6 @@ import `in`.procyk.compose.camera.permission.CameraPermissionState
 import `in`.procyk.compose.camera.permission.rememberCameraPermissionState
 import ktlan.app.shared.generated.resources.Res
 import ktlan.app.shared.generated.resources.camera_is_not_available
-import ktlan.app.shared.generated.resources.cancelled
 import ktlan.app.shared.generated.resources.enter_message
 import ktlan.app.shared.generated.resources.hint_paste_answer
 import ktlan.app.shared.generated.resources.hint_paste_offer
@@ -105,7 +104,6 @@ fun ConnectContent(
     }
     val inputState: MutableState<String> = remember { mutableStateOf("") }
     var showQrScanner: Boolean by remember { mutableStateOf(false) }
-    val cancelledMessage: String = stringResource(Res.string.cancelled)
     val cameraUnavailableMessage: String = stringResource(Res.string.camera_is_not_available)
     LaunchedEffect(key1 = result.consoleMessages) {
         val lastIndex = result.consoleMessages.lastIndex
@@ -224,12 +222,11 @@ fun ConnectContent(
         ScannerView(
             codeTypes = listOf(BarcodeFormat.FORMAT_QR_CODE),
             result = { result: BarcodeResult ->
+                @Suppress("REDUNDANT_ELSE_IN_WHEN")
                 when (result) {
                     is BarcodeResult.OnSuccess -> inputState.value = result.barcode.data
                     is BarcodeResult.OnFailed -> onAction(ConnectAction.PrintError(result.exception))
-                    is BarcodeResult.OnCanceled -> onAction(
-                        ConnectAction.PrintConsole(cancelledMessage)
-                    )
+                    else -> {}
                 }
                 showQrScanner = false
             },
