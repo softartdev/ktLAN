@@ -13,6 +13,8 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
@@ -42,7 +44,7 @@ open class ScanRepo {
         val coroutineScope = CoroutineScope(coroutineContext)
         val jobs: MutableList<Job> = mutableListOf()
         val resultMap: MutableMap<String, MutableList<Int>> = mutableMapOf()
-        ipRangeList.map { ip: String ->
+        ipRangeList.forEach { ip: String ->
             resultMap[ip] = mutableListOf()
             for (portInt: Int in ports) {
                 val job = coroutineScope.launch {
@@ -59,18 +61,14 @@ open class ScanRepo {
                         logger.d { "$ip:$portInt ✅${response.status.value}:${response.status.description}" }
                         resultMap[ip]?.add(portInt)
                     } catch (e: ConnectTimeoutException) {
-//                        logger.e { e.message ?: "Connection timeout" }
+                        currentCoroutineContext().ensureActive()
+                        logger.e { e.message ?: "Connection timeout" }
                     } catch (e: Throwable) {
-                        if (e.message?.contains("timeout") == true) {
-//                            logger.e { e.message ?: "$ip:$portInt ❌timeout" }
-                        } else if (e.message?.contains("Connection refused") == true) {
-//                            logger.d(e) { "$ip:$portInt ❌" }
+                        currentCoroutineContext().ensureActive()
+                        if (e.message?.contains("Connection refused") == true) {
                             resultMap[ip]?.add(portInt)
-                        } else if (e.message?.contains("Network is unreachable") == true) {
-//                            logger.d(e) { "$ip:$portInt ❌" }
-                        } else {
-                            logger.e(e) { "$ip:$portInt ❌" }
                         }
+                        logger.e(e) { "$ip:$portInt ❌" }
                     }
                 }
                 jobs.add(job)
@@ -78,8 +76,8 @@ open class ScanRepo {
         }
         jobs.joinAll()
         val hosts: List<HostModel> = resultMap
-            .filter { (_, openPorts) -> openPorts.isNotEmpty() }
-            .map { (ip, openPorts) -> HostModel(ip, openPorts.sorted()) }
+            .filter { [_, openPorts] -> openPorts.isNotEmpty() }
+            .map { [ip, openPorts] -> HostModel(ip, openPorts.sorted()) }
             .sortedBy(HostModel::ip)
         logger.d { "Parallel scan completed for range $startIp to $endIp with ${hosts.size} hosts found." }
         return hosts

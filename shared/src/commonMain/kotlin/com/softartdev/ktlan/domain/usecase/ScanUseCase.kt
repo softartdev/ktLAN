@@ -5,6 +5,8 @@ import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +37,6 @@ open class ScanUseCase(
     open fun startScan(startIp: String, endIp: String, ports: List<Int>) {
         // Cancel any existing scan
         currentScanJob?.cancel()
-        
         currentScanJob = scanScope.launch {
             try {
                 _scanState.value = ScanState.Loading
@@ -47,6 +48,7 @@ open class ScanUseCase(
                 )
                 _scanState.value = ScanState.Success(hosts)
             } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
                 logger.e(error) { "Error during scan" }
                 _scanState.value = ScanState.Error(error.message ?: "Unknown error")
             }

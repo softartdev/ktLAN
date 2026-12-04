@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -36,17 +38,16 @@ abstract class KtorServerlessRTCClient(
     private var channelReceiveJob: Job? = null
 
     override fun processOffer(sdpJSON: String) {
-        val (type: String?, sdp: String?) = deserializeSdp(sdpJSON, console)
+        val [type: String?, sdp: String?] = deserializeSdp(sdpJSON, console)
         if (type?.lowercase() != SDP_TYPE_OFFER || sdp == null) {
             console.error("Invalid or unsupported offer.")
             p2pState = P2pState.WAITING_FOR_OFFER
             return
         }
-
         p2pState = P2pState.CREATING_ANSWER
         scope.launch {
             operationMutex.withLock {
-                runCatching {
+                try {
                     resetConnection()
                     val connection = ensurePeerConnection()
                     connection.setRemoteDescription(WebRtc.SessionDescription(
@@ -61,7 +62,8 @@ abstract class KtorServerlessRTCClient(
                     console.printf("Here is your answer:")
                     console.success(serializeDescription(localDescription))
                     p2pState = P2pState.WAITING_TO_CONNECT
-                }.onFailure { error ->
+                } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     console.error("Failed to process offer: ${error.message}")
                     p2pState = P2pState.WAITING_FOR_OFFER
                 }
@@ -70,24 +72,24 @@ abstract class KtorServerlessRTCClient(
     }
 
     override fun processAnswer(sdpJSON: String) {
-        val (type: String?, sdp: String?) = deserializeSdp(sdpJSON, console)
+        val [type: String?, sdp: String?] = deserializeSdp(sdpJSON, console)
         if (type?.lowercase() != SDP_TYPE_ANSWER || sdp == null) {
             console.error("Invalid or unsupported answer.")
             p2pState = P2pState.WAITING_FOR_ANSWER
             return
         }
-
         p2pState = P2pState.WAITING_TO_CONNECT
         scope.launch {
             operationMutex.withLock {
-                runCatching {
+                try {
                     val connection = peerConnection
                         ?: error("Peer connection is not initialized. Create an offer first.")
                     connection.setRemoteDescription(WebRtc.SessionDescription(
                         type = WebRtc.SessionDescriptionType.ANSWER,
                         sdp = sdp
                     ))
-                }.onFailure { error ->
+                } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     console.error("Failed to process answer: ${error.message}")
                     p2pState = P2pState.WAITING_FOR_ANSWER
                 }
@@ -99,7 +101,7 @@ abstract class KtorServerlessRTCClient(
         p2pState = P2pState.CREATING_OFFER
         scope.launch {
             operationMutex.withLock {
-                runCatching {
+                try {
                     resetConnection()
                     val connection = ensurePeerConnection()
                     ensureDataChannel(connection)
@@ -112,7 +114,8 @@ abstract class KtorServerlessRTCClient(
                     console.printf("Your offer is:")
                     console.success(serializeDescription(localDescription))
                     p2pState = P2pState.WAITING_FOR_ANSWER
-                }.onFailure { error ->
+                } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     console.error("Failed to create offer: ${error.message}")
                     p2pState = P2pState.WAITING_FOR_OFFER
                 }
@@ -125,9 +128,10 @@ abstract class KtorServerlessRTCClient(
             operationMutex.withLock {
                 val channel = dataChannel
                 if (channel != null && p2pState == P2pState.CHAT_ESTABLISHED) {
-                    runCatching {
+                    try {
                         channel.send(serializeMessage(message))
-                    }.onFailure { error ->
+                    } catch (error: Throwable) {
+                        currentCoroutineContext().ensureActive()
                         console.error("Failed to send message: ${error.message}")
                     }
                 } else {
@@ -140,10 +144,11 @@ abstract class KtorServerlessRTCClient(
     override fun makeDataChannel() {
         scope.launch {
             operationMutex.withLock {
-                runCatching {
+                try {
                     val connection = peerConnection ?: error("Peer connection is not initialized.")
                     ensureDataChannel(connection)
-                }.onFailure { error ->
+                } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     console.error("Failed to create data channel: ${error.message}")
                 }
             }

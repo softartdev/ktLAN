@@ -7,6 +7,8 @@ import com.softartdev.ktlan.domain.repo.NetworksRepo
 import com.softartdev.ktlan.presentation.navigation.AppNavGraph
 import com.softartdev.ktlan.presentation.navigation.Router
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -32,20 +34,20 @@ class NetworksViewModel(
         when (action) {
             is NetworksAction.Refresh -> viewModelScope.launch {
                 state.update { it.copy(loading = true, error = null) }
-                runCatching { repo.listInterfaces() }
-                    .onSuccess { list: List<NetworkInterfaceInfo> ->
-                        state.update { it.copy(loading = false, interfaces = list) }
-                    }
-                    .onFailure { e: Throwable ->
-                        logger.e(e) { "Failed to list interfaces" }
-                        state.update { it.copy(loading = false, error = e.message) }
-                    }
+                try {
+                    val list: List<NetworkInterfaceInfo> = repo.listInterfaces()
+                    state.update { it.copy(loading = false, interfaces = list) }
+                } catch (e: Throwable) {
+                    currentCoroutineContext().ensureActive()
+                    logger.e(e) { "Failed to list interfaces" }
+                    state.update { it.copy(loading = false, error = e.message) }
+                }
             }
             is NetworksAction.UseAsBindHost -> {
                 router.bottomNavigate(AppNavGraph.BottomTab.Socket(bindHost = action.address))
             }
             is NetworksAction.Scan -> {
-                val (startIP: String, endIP: String) = convertToNetworkRange(action.address)
+                val [startIP: String, endIP: String] = convertToNetworkRange(action.address)
                 router.bottomNavigate(AppNavGraph.BottomTab.Scan(startIp = startIP, endIp = endIP))
             }
         }

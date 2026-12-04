@@ -10,6 +10,8 @@ import com.softartdev.ktlan.domain.repo.NetworksRepo
 import com.softartdev.ktlan.presentation.navigation.AppNavGraph
 import com.softartdev.ktlan.presentation.navigation.Router
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -79,15 +81,15 @@ class SocketViewModel(
             return
         }
         state.update { it.copy(loading = true, error = null) }
-        runCatching { repo.startServer(host, port) }
-            .onSuccess {
-                logger.d { "Server started successfully on $host:$portString" }
-                state.update { it.copy(loading = false, serverRunning = true, connected = true) }
-            }
-            .onFailure { e ->
-                logger.e(e) { "Failed to start server" }
-                state.update { it.copy(loading = false, error = e.message) }
-            }
+        try {
+            repo.startServer(host, port)
+            logger.d { "Server started successfully on $host:$portString" }
+            state.update { it.copy(loading = false, serverRunning = true, connected = true) }
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            logger.e(e) { "Failed to start server" }
+            state.update { it.copy(loading = false, error = e.message) }
+        }
     }
 
     suspend fun connect(host: String, portString: String) {
@@ -99,15 +101,15 @@ class SocketViewModel(
             return
         }
         state.update { it.copy(loading = true, error = null) }
-        runCatching { repo.connectTo(host, port) }
-            .onSuccess {
-                logger.d { "Connected to $host:$portString" }
-                state.update { it.copy(loading = false, connected = true) }
-            }
-            .onFailure { e ->
-                logger.e(e) { "Failed to connect to $host:$portString" }
-                state.update { it.copy(loading = false, error = e.message) }
-            }
+        try {
+            repo.connectTo(host, port)
+            logger.d { "Connected to $host:$portString" }
+            state.update { it.copy(loading = false, connected = true) }
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            logger.e(e) { "Failed to connect to $host:$portString" }
+            state.update { it.copy(loading = false, error = e.message) }
+        }
     }
 
     suspend fun send(text: String) {
